@@ -1,0 +1,2506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Bloom CMO Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
+<style>
+:root {
+  --bg: #f6f7f9; --card: #ffffff; --card-hover: #f9fafb;
+  --border: #e5e7eb; --border-strong: #d1d5db;
+  --text: #111827; --muted: #6b7280;
+  --accent: #1e3a8a; --accent-soft: rgba(30,58,138,0.7);
+  --good: #16a34a; --bad: #dc2626; --neutral: #6b7280;
+  --row-stripe: #f9fafb;
+}
+* { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }
+body { margin: 0; padding: 24px 32px; background: var(--bg); color: var(--text); min-height: 100vh; }
+header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 24px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
+h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.2px; }
+.subtitle { color: var(--muted); font-size: 13px; margin-top: 4px; }
+.period { font-size: 12px; color: var(--muted); }
+.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.tile { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 18px 20px; cursor: pointer; transition: border-color 0.15s, background 0.15s, transform 0.15s; position: relative; display: flex; flex-direction: column; }
+.tile:hover { border-color: var(--accent); background: var(--card-hover); transform: translateY(-1px); }
+.tile.with-chart { min-height: 230px; }
+.tile.kpi-only { min-height: 130px; }
+.tile.kpi-prominent { min-height: 230px; justify-content: center; align-items: flex-start; }
+.tile.kpi-prominent .value { font-size: 56px; font-weight: 800; letter-spacing: -2px; }
+.tile.kpi-prominent .label { font-size: 12px; }
+.tile.kpi-prominent .sub { font-size: 13px; margin-top: 10px; }
+.label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; font-weight: 600; margin-bottom: 6px; }
+.value { font-size: 26px; font-weight: 700; letter-spacing: -0.5px; line-height: 1.1; color: var(--text); font-variant-numeric: tabular-nums; }
+.sub { margin-top: 6px; font-size: 12px; color: var(--muted); min-height: 16px; }
+.trend { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 12px; margin-top: 6px; }
+.trend.up { color: var(--good); background: rgba(22,163,74,0.08); }
+.trend.down { color: var(--bad); background: rgba(220,38,38,0.08); }
+.trend.flat { color: var(--neutral); background: rgba(107,114,128,0.08); }
+.trend-row { display: flex; gap: 8px; align-items: center; }
+.mini-chart { flex: 1; margin-top: 12px; min-height: 110px; position: relative; }
+.click-hint { margin-top: 8px; font-size: 11px; color: var(--accent); opacity: 0.65; }
+.tile:hover .click-hint { opacity: 1; }
+
+.drill { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 24px; margin-top: 16px; display: none; }
+.drill.active { display: block; }
+.drill-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.drill-header h2 { margin: 0; font-size: 18px; font-weight: 600; }
+.back-btn { background: var(--bg); border: 1px solid var(--border-strong); color: var(--text); padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: 500; }
+.back-btn:hover { border-color: var(--accent); color: var(--accent); }
+.drill-narrative { color: var(--muted); font-size: 14px; line-height: 1.6; margin-bottom: 16px; padding: 12px 16px; background: var(--row-stripe); border-left: 3px solid var(--accent); border-radius: 4px; }
+.drill-narrative strong { color: var(--text); }
+
+.chart-wrap { position: relative; height: 360px; margin-bottom: 16px; }
+.chart-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+.chart-row .chart-wrap { height: 320px; }
+table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; background: var(--card); table-layout: fixed; }
+th { text-align: left; padding: 10px; border-bottom: 2px solid var(--border-strong); color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.3px; }
+th.right { text-align: right; }
+td { padding: 10px; border-bottom: 1px solid var(--border); }
+td.right { text-align: right; font-variant-numeric: tabular-nums; padding-right: 16px; }
+tbody tr:nth-child(even) { background: var(--row-stripe); }
+.zone-pill { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+.zone-destruction { color: var(--bad); background: rgba(220,38,38,0.10); }
+.zone-marginal    { color: #b45309; background: rgba(234,179,8,0.15); }
+.zone-healthy     { color: var(--good); background: rgba(22,163,74,0.10); }
+.zone-underinvest { color: var(--accent); background: rgba(30,58,138,0.10); }
+.zone-na          { color: var(--muted); background: rgba(107,114,128,0.08); }
+
+footer { margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--border); text-align: center; color: var(--muted); font-size: 11px; }
+footer .name { color: var(--text); font-weight: 600; }
+
+/* Year pill selector */
+.year-pills {
+  display: inline-flex;
+  gap: 4px;
+  background: var(--row-stripe);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 4px;
+  margin-bottom: 16px;
+}
+.year-pills .pill {
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  transition: background 0.12s, color 0.12s;
+}
+.year-pills .pill:hover { color: var(--text); background: rgba(30,58,138,0.06); }
+.year-pills .pill.active {
+  background: var(--accent); color: white;
+}
+.year-pills .pill.active:hover { background: var(--accent); }
+.year-pills-label {
+  font-size: 11px; color: var(--muted); margin-right: 10px;
+  text-transform: uppercase; font-weight: 600; letter-spacing: 0.3px;
+}
+.year-pills-row {
+  display: flex; align-items: center; margin-bottom: 8px;
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Bloom CMO Dashboard</h1>
+    <div class="subtitle">Direct to consumer beauty  ·  UAE  ·  CLV discounted at 10% WACC over 5 years  ·  CAC post-trap (true attribution)</div>
+  </div>
+  <span class="period" id="period-label"></span>
+</header>
+
+<div id="cockpit" class="grid">
+  <div class="tile with-chart" data-drill="customers">
+    <div class="label">Customer Base</div>
+    <div class="value" id="kpi-n"></div>
+    <div class="trend-row"><span class="trend" id="kpi-n-trend"></span></div>
+    <div class="mini-chart"><canvas id="mini-customers"></canvas></div>
+    <div class="click-hint">drill into history and channels</div>
+  </div>
+
+  <div class="tile with-chart" data-drill="clv">
+    <div class="label">Mean CLV (discounted)</div>
+    <div class="value" id="kpi-clv"></div>
+    <div class="trend-row"><span class="trend" id="kpi-clv-trend"></span></div>
+    <div class="mini-chart"><canvas id="mini-clv"></canvas></div>
+    <div class="click-hint">drill into shape and history</div>
+  </div>
+
+  <div class="tile with-chart" data-drill="nps">
+    <div class="label">Net Promoter Score</div>
+    <div class="value" id="kpi-nps"></div>
+    <div class="trend-row"><span class="trend" id="kpi-nps-trend"></span></div>
+    <div class="mini-chart"><canvas id="mini-nps"></canvas></div>
+    <div class="click-hint">drill into tier history</div>
+  </div>
+
+  <div class="tile kpi-prominent" data-drill="retention">
+    <div class="label">Retention</div>
+    <div class="value" id="kpi-ret"></div>
+    <div class="trend-row"><span class="trend" id="kpi-ret-trend"></span></div>
+    <div class="sub" id="kpi-ret-sub"></div>
+    <div class="click-hint">drill into history</div>
+  </div>
+
+  <div class="tile kpi-only" data-drill="cac">
+    <div class="label">Blended CAC</div>
+    <div class="value" id="kpi-cac"></div>
+    <div class="trend-row"><span class="trend" id="kpi-cac-trend"></span></div>
+    <div class="sub" id="kpi-cac-sub"></div>
+    <div class="click-hint">drill into channels and history</div>
+  </div>
+
+  <div class="tile kpi-only" data-drill="ltvcac">
+    <div class="label">LTV : CAC</div>
+    <div class="value" id="kpi-ltv"></div>
+    <div class="trend-row"><span class="trend" id="kpi-ltv-trend"></span></div>
+    <div class="sub" id="kpi-ltv-sub"></div>
+    <div class="click-hint">drill into per channel</div>
+  </div>
+
+  <div class="tile kpi-only" data-drill="revenue">
+    <div class="label">Total Revenue</div>
+    <div class="value" id="kpi-rev"></div>
+    <div class="trend-row"><span class="trend" id="kpi-rev-trend"></span></div>
+    <div class="sub" id="kpi-rev-sub"></div>
+    <div class="click-hint">drill into channel and tier</div>
+  </div>
+
+  <div class="tile kpi-only" data-drill="whales">
+    <div class="label">Top 5% Revenue Share</div>
+    <div class="value" id="kpi-w"></div>
+    <div class="trend-row"><span class="trend" id="kpi-w-trend"></span></div>
+    <div class="sub" id="kpi-w-sub"></div>
+    <div class="click-hint">drill into whale dynamics</div>
+  </div>
+</div>
+
+<div id="drill" class="drill">
+  <div class="drill-header">
+    <h2 id="drill-title">Drill</h2>
+    <button class="back-btn" onclick="hideDrill()">← back to cockpit</button>
+  </div>
+  <div id="drill-narrative" class="drill-narrative"></div>
+  <div id="drill-body"></div>
+</div>
+
+<footer>
+  Bloom CMO Dashboard  ·  prepared by <span class="name">Prof. Dr. Markus Rach</span>
+</footer>
+
+<script>
+const DATA = {
+  "headline": {
+    "n": 500,
+    "active": 287,
+    "churned": 213,
+    "retention_pct": 57.4,
+    "mean_clv": 1048.17,
+    "median_clv": 281.48,
+    "mean_spend": 1116.62,
+    "total_revenue": 558307.94,
+    "blended_cac": 492,
+    "blended_ltv_cac": 2.13,
+    "mean_nps": 8.09,
+    "nps_score": 29.6,
+    "promoters": 229,
+    "passives": 190,
+    "detractors": 81,
+    "lifespan": 5,
+    "discount_rate": 0.10,
+    "discount_factor": 0.7582
+  },
+  "channels":   {
+    "paid_meta": {
+      "count": 200,
+      "true_count": 132,
+      "mean_clv": 689.25,
+      "mean_clv_disc": 522.56,
+      "median_clv_disc": 225.93,
+      "mean_spend": 584.58,
+      "revenue": 116916,
+      "corrected_cac": 606,
+      "claimed_cac": 400,
+      "naive_ltv_cac": 1.7233,
+      "corrected_ltv_cac": 0.86,
+      "conservative_ltv_cac": 0.37
+    },
+    "email_crm": {
+      "count": 80,
+      "true_count": 76,
+      "mean_clv": 1692.33,
+      "mean_clv_disc": 1283.05,
+      "median_clv_disc": 298.86,
+      "mean_spend": 1348.76,
+      "revenue": 107901,
+      "corrected_cac": 105,
+      "claimed_cac": 100,
+      "naive_ltv_cac": 16.9657,
+      "corrected_ltv_cac": 12.19,
+      "conservative_ltv_cac": 2.84
+    },
+    "organic_search": {
+      "count": 50,
+      "true_count": 118,
+      "mean_clv": 2725.34,
+      "mean_clv_disc": 2066.24,
+      "median_clv_disc": 397.11,
+      "mean_spend": 2066.5,
+      "revenue": 103325,
+      "corrected_cac": 0,
+      "claimed_cac": 0,
+      "naive_ltv_cac": 0,
+      "corrected_ltv_cac": 0,
+      "conservative_ltv_cac": 0
+    },
+    "influencer": {
+      "count": 60,
+      "true_count": 53,
+      "mean_clv": 3291.97,
+      "mean_clv_disc": 2495.83,
+      "median_clv_disc": 538.37,
+      "mean_spend": 2681.61,
+      "revenue": 160896,
+      "corrected_cac": 566,
+      "claimed_cac": 500,
+      "naive_ltv_cac": 6.5844,
+      "corrected_ltv_cac": 4.41,
+      "conservative_ltv_cac": 0.95
+    },
+    "paid_google": {
+      "count": 90,
+      "true_count": 70,
+      "mean_clv": 772.16,
+      "mean_clv_disc": 585.42,
+      "median_clv_disc": 267.95,
+      "mean_spend": 636.57,
+      "revenue": 57292,
+      "corrected_cac": 643,
+      "claimed_cac": 500,
+      "naive_ltv_cac": 1.544,
+      "corrected_ltv_cac": 0.91,
+      "conservative_ltv_cac": 0.42
+    },
+    "direct": {
+      "count": 20,
+      "true_count": 51,
+      "mean_clv": 737.29,
+      "mean_clv_disc": 558.98,
+      "median_clv_disc": 170.49,
+      "mean_spend": 598.87,
+      "revenue": 11977,
+      "corrected_cac": 0,
+      "claimed_cac": 0,
+      "naive_ltv_cac": 0,
+      "corrected_ltv_cac": 0,
+      "conservative_ltv_cac": 0
+    }
+  },
+  "tier_by_year":   {
+    "2021": {
+      "Light": {
+        "count": 146,
+        "mean_spend": 146.25,
+        "mean_clv_disc": 120.26,
+        "mean_nps": 9.16,
+        "nps_score": 80.82,
+        "promoters": 119,
+        "passives": 26,
+        "detractors": 1,
+        "ltv_cac_disc": 0.46
+      },
+      "Medium": {
+        "count": 79,
+        "mean_spend": 705.6,
+        "mean_clv_disc": 575.14,
+        "mean_nps": 8.72,
+        "nps_score": 59.49,
+        "promoters": 47,
+        "passives": 32,
+        "detractors": 0,
+        "ltv_cac_disc": 2.2
+      },
+      "Heavy": {
+        "count": 18,
+        "mean_spend": 2393.99,
+        "mean_clv_disc": 1938.06,
+        "mean_nps": 8.94,
+        "nps_score": 72.22,
+        "promoters": 13,
+        "passives": 5,
+        "detractors": 0,
+        "ltv_cac_disc": 7.4
+      },
+      "Whale": {
+        "count": 7,
+        "mean_spend": 8196.48,
+        "mean_clv_disc": 7105.51,
+        "mean_nps": 8.57,
+        "nps_score": 42.86,
+        "promoters": 4,
+        "passives": 2,
+        "detractors": 1,
+        "ltv_cac_disc": 27.14
+      }
+    },
+    "2022": {
+      "Light": {
+        "count": 197,
+        "mean_spend": 148.83,
+        "mean_clv_disc": 122.44,
+        "mean_nps": 8.94,
+        "nps_score": 69.54,
+        "promoters": 141,
+        "passives": 52,
+        "detractors": 4,
+        "ltv_cac_disc": 0.45
+      },
+      "Medium": {
+        "count": 98,
+        "mean_spend": 723.14,
+        "mean_clv_disc": 591.85,
+        "mean_nps": 8.46,
+        "nps_score": 44.9,
+        "promoters": 50,
+        "passives": 42,
+        "detractors": 6,
+        "ltv_cac_disc": 2.15
+      },
+      "Heavy": {
+        "count": 25,
+        "mean_spend": 2374.48,
+        "mean_clv_disc": 1992.59,
+        "mean_nps": 8.04,
+        "nps_score": 28.0,
+        "promoters": 8,
+        "passives": 16,
+        "detractors": 1,
+        "ltv_cac_disc": 7.24
+      },
+      "Whale": {
+        "count": 12,
+        "mean_spend": 9404.76,
+        "mean_clv_disc": 7540.79,
+        "mean_nps": 8.17,
+        "nps_score": 41.67,
+        "promoters": 6,
+        "passives": 5,
+        "detractors": 1,
+        "ltv_cac_disc": 27.41
+      }
+    },
+    "2023": {
+      "Light": {
+        "count": 232,
+        "mean_spend": 145.41,
+        "mean_clv_disc": 116.99,
+        "mean_nps": 9.1,
+        "nps_score": 75.0,
+        "promoters": 179,
+        "passives": 48,
+        "detractors": 5,
+        "ltv_cac_disc": 0.35
+      },
+      "Medium": {
+        "count": 123,
+        "mean_spend": 717.9,
+        "mean_clv_disc": 595.75,
+        "mean_nps": 8.22,
+        "nps_score": 33.33,
+        "promoters": 46,
+        "passives": 72,
+        "detractors": 5,
+        "ltv_cac_disc": 1.79
+      },
+      "Heavy": {
+        "count": 35,
+        "mean_spend": 2375.35,
+        "mean_clv_disc": 1980.35,
+        "mean_nps": 7.26,
+        "nps_score": -2.86,
+        "promoters": 4,
+        "passives": 26,
+        "detractors": 5,
+        "ltv_cac_disc": 5.94
+      },
+      "Whale": {
+        "count": 19,
+        "mean_spend": 8656.78,
+        "mean_clv_disc": 7071.1,
+        "mean_nps": 6.74,
+        "nps_score": -21.05,
+        "promoters": 2,
+        "passives": 11,
+        "detractors": 6,
+        "ltv_cac_disc": 21.22
+      }
+    },
+    "2024": {
+      "Light": {
+        "count": 257,
+        "mean_spend": 153.53,
+        "mean_clv_disc": 124.75,
+        "mean_nps": 8.89,
+        "nps_score": 68.48,
+        "promoters": 183,
+        "passives": 67,
+        "detractors": 7,
+        "ltv_cac_disc": 0.29
+      },
+      "Medium": {
+        "count": 148,
+        "mean_spend": 736.62,
+        "mean_clv_disc": 606.45,
+        "mean_nps": 7.2,
+        "nps_score": -4.05,
+        "promoters": 19,
+        "passives": 104,
+        "detractors": 25,
+        "ltv_cac_disc": 1.43
+      },
+      "Heavy": {
+        "count": 40,
+        "mean_spend": 2376.16,
+        "mean_clv_disc": 1934.04,
+        "mean_nps": 7.3,
+        "nps_score": -5.0,
+        "promoters": 5,
+        "passives": 28,
+        "detractors": 7,
+        "ltv_cac_disc": 4.57
+      },
+      "Whale": {
+        "count": 25,
+        "mean_spend": 10226.21,
+        "mean_clv_disc": 8288.17,
+        "mean_nps": 5.68,
+        "nps_score": -56.0,
+        "promoters": 1,
+        "passives": 9,
+        "detractors": 15,
+        "ltv_cac_disc": 19.57
+      }
+    },
+    "2025": {
+      "Light": {
+        "count": 242,
+        "mean_spend": 130.79,
+        "mean_clv_disc": 112.13,
+        "mean_nps": 9.07,
+        "nps_score": 72.31,
+        "promoters": 176,
+        "passives": 65,
+        "detractors": 1,
+        "ltv_cac_disc": 0.23
+      },
+      "Medium": {
+        "count": 189,
+        "mean_spend": 698.6,
+        "mean_clv_disc": 607.38,
+        "mean_nps": 7.58,
+        "nps_score": 5.29,
+        "promoters": 50,
+        "passives": 99,
+        "detractors": 40,
+        "ltv_cac_disc": 1.23
+      },
+      "Heavy": {
+        "count": 42,
+        "mean_spend": 2606.87,
+        "mean_clv_disc": 2434.21,
+        "mean_nps": 6.57,
+        "nps_score": -28.57,
+        "promoters": 3,
+        "passives": 24,
+        "detractors": 15,
+        "ltv_cac_disc": 4.94
+      },
+      "Whale": {
+        "count": 27,
+        "mean_spend": 10560.52,
+        "mean_clv_disc": 10367.4,
+        "mean_nps": 5.15,
+        "nps_score": -92.59,
+        "promoters": 0,
+        "passives": 2,
+        "detractors": 25,
+        "ltv_cac_disc": 21.05
+      }
+    }
+  },
+  "tier_data":   {
+    "Light": {
+      "count": 242,
+      "mean_spend": 130.79,
+      "mean_clv_disc": 112.13,
+      "mean_nps": 9.07,
+      "nps_score": 72.31,
+      "promoters": 176,
+      "passives": 65,
+      "detractors": 1,
+      "ltv_cac_disc": 0.23
+    },
+    "Medium": {
+      "count": 189,
+      "mean_spend": 698.6,
+      "mean_clv_disc": 607.38,
+      "mean_nps": 7.58,
+      "nps_score": 5.29,
+      "promoters": 50,
+      "passives": 99,
+      "detractors": 40,
+      "ltv_cac_disc": 1.23
+    },
+    "Heavy": {
+      "count": 42,
+      "mean_spend": 2606.87,
+      "mean_clv_disc": 2434.21,
+      "mean_nps": 6.57,
+      "nps_score": -28.57,
+      "promoters": 3,
+      "passives": 24,
+      "detractors": 15,
+      "ltv_cac_disc": 4.94
+    },
+    "Whale": {
+      "count": 27,
+      "mean_spend": 10560.52,
+      "mean_clv_disc": 10367.4,
+      "mean_nps": 5.15,
+      "nps_score": -92.59,
+      "promoters": 0,
+      "passives": 2,
+      "detractors": 25,
+      "ltv_cac_disc": 21.05
+    }
+  },
+  "clv_hist":   {
+    "bins": [
+      372,
+      58,
+      19,
+      12,
+      6,
+      5,
+      2,
+      0,
+      2,
+      1,
+      2,
+      4,
+      0,
+      4,
+      1,
+      0,
+      1,
+      2,
+      1,
+      3,
+      4,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "edges": [
+      0,
+      700,
+      1400,
+      2100,
+      2800,
+      3500,
+      4200,
+      4900,
+      5600,
+      6300,
+      7000,
+      7700,
+      8400,
+      9100,
+      9800,
+      10500,
+      11200,
+      11900,
+      12600,
+      13300,
+      14000,
+      14700,
+      15400,
+      16100,
+      16800,
+      17500,
+      18200,
+      18900,
+      19600,
+      20300,
+      21000
+    ],
+    "bin_width": 700,
+    "mean": 1048.17,
+    "median": 281.48
+  },
+  "nps_dist": [
+    0,
+    0,
+    0,
+    3,
+    7,
+    32,
+    39,
+    90,
+    100,
+    108,
+    121
+  ],
+  "emirates": {
+    "Abu Dhabi": 102,
+    "Dubai": 275,
+    "Sharjah": 54,
+    "Ras Al Khaimah": 45,
+    "Ajman": 24
+  },
+  "top5_cutoff": 5438.96,
+  "top5_share_of_rev": 49.13,
+  "years": [
+    2021,
+    2022,
+    2023,
+    2024,
+    2025
+  ],
+  "yearly": [
+    {
+      "year": 2021,
+      "n": 250,
+      "active": 189,
+      "churned": 61,
+      "retention_pct": 75.6,
+      "mean_clv": 590.47,
+      "median_clv": 185.55,
+      "mean_nps": 8.99,
+      "nps_score": 72.4,
+      "blended_cac": 262,
+      "total_revenue": 177562.26,
+      "mean_spend": 710.25,
+      "top5_share_pct": 40.82
+    },
+    {
+      "year": 2022,
+      "n": 332,
+      "active": 224,
+      "churned": 108,
+      "retention_pct": 67.47,
+      "mean_clv": 669.96,
+      "median_clv": 185.16,
+      "mean_nps": 8.7,
+      "nps_score": 58.13,
+      "blended_cac": 275,
+      "total_revenue": 272405.97,
+      "mean_spend": 820.5,
+      "top5_share_pct": 45.92
+    },
+    {
+      "year": 2023,
+      "n": 409,
+      "active": 270,
+      "churned": 139,
+      "retention_pct": 66.01,
+      "mean_clv": 743.47,
+      "median_clv": 183.49,
+      "mean_nps": 8.57,
+      "nps_score": 51.34,
+      "blended_cac": 333,
+      "total_revenue": 369651.16,
+      "mean_spend": 903.79,
+      "top5_share_pct": 45.76
+    },
+    {
+      "year": 2024,
+      "n": 470,
+      "active": 300,
+      "churned": 170,
+      "retention_pct": 63.83,
+      "mean_clv": 864.64,
+      "median_clv": 208.29,
+      "mean_nps": 8.06,
+      "nps_score": 32.77,
+      "blended_cac": 424,
+      "total_revenue": 499179.34,
+      "mean_spend": 1062.08,
+      "top5_share_pct": 49.2
+    },
+    {
+      "year": 2025,
+      "n": 500,
+      "active": 287,
+      "churned": 213,
+      "retention_pct": 57.4,
+      "mean_clv": 1048.17,
+      "median_clv": 281.48,
+      "mean_nps": 8.09,
+      "nps_score": 29.6,
+      "blended_cac": 492,
+      "total_revenue": 558307.94,
+      "mean_spend": 1116.62,
+      "top5_share_pct": 49.13
+    }
+  ],
+  "channel_cac": {
+    "paid_meta": [
+      60,
+      110,
+      250,
+      450,
+      606
+    ],
+    "paid_google": [
+      350,
+      420,
+      500,
+      580,
+      643
+    ],
+    "influencer": [
+      600,
+      580,
+      560,
+      560,
+      566
+    ],
+    "email_crm": [
+      55,
+      70,
+      85,
+      95,
+      105
+    ]
+  },
+  "tier_nps": {
+    "Light": [
+      80.0,
+      70.0,
+      74.89,
+      68.46,
+      70.04
+    ],
+    "Medium": [
+      60.0,
+      43.16,
+      32.5,
+      -5.52,
+      -1.22
+    ],
+    "Heavy": [
+      72.22,
+      28.0,
+      -2.86,
+      -5.0,
+      -28.57
+    ],
+    "Whale": [
+      42.86,
+      41.67,
+      -21.05,
+      -56.0,
+      -92.59
+    ]
+  },
+  "tier_spend": {
+    "Light": [
+      150.88,
+      151.72,
+      147.41,
+      155.5,
+      151.12
+    ],
+    "Medium": [
+      726.17,
+      735.19,
+      728.28,
+      745.15,
+      752.05
+    ],
+    "Heavy": [
+      2393.99,
+      2374.48,
+      2375.35,
+      2376.16,
+      2606.87
+    ],
+    "Whale": [
+      8196.48,
+      9404.76,
+      8656.78,
+      10226.21,
+      10560.52
+    ]
+  },
+  "tier_count": {
+    "Light": [
+      150,
+      200,
+      235,
+      260,
+      267
+    ],
+    "Medium": [
+      75,
+      95,
+      120,
+      145,
+      164
+    ],
+    "Heavy": [
+      18,
+      25,
+      35,
+      40,
+      42
+    ],
+    "Whale": [
+      7,
+      12,
+      19,
+      25,
+      27
+    ]
+  },
+  "channels_by_year":   {
+    "2021": {
+      "direct": {
+        "count": 70,
+        "true_count": 70,
+        "mean_clv": 709.94,
+        "mean_clv_disc": 538.25,
+        "median_clv_disc": 201.6,
+        "mean_spend": 637.8,
+        "revenue": 44646,
+        "corrected_cac": 0,
+        "claimed_cac": 0,
+        "naive_ltv_cac": 0,
+        "corrected_ltv_cac": 0,
+        "conservative_ltv_cac": 0
+      },
+      "organic_search": {
+        "count": 30,
+        "true_count": 30,
+        "mean_clv": 457.66,
+        "mean_clv_disc": 346.98,
+        "median_clv_disc": 153.91,
+        "mean_spend": 409.81,
+        "revenue": 12294,
+        "corrected_cac": 0,
+        "claimed_cac": 0,
+        "naive_ltv_cac": 0,
+        "corrected_ltv_cac": 0,
+        "conservative_ltv_cac": 0
+      },
+      "paid_google": {
+        "count": 40,
+        "true_count": 40,
+        "mean_clv": 1239.98,
+        "mean_clv_disc": 940.1,
+        "median_clv_disc": 241.28,
+        "mean_spend": 1116.94,
+        "revenue": 44678,
+        "corrected_cac": 350,
+        "claimed_cac": 350,
+        "naive_ltv_cac": 3.5428,
+        "corrected_ltv_cac": 2.69,
+        "conservative_ltv_cac": 0.69
+      },
+      "influencer": {
+        "count": 35,
+        "true_count": 35,
+        "mean_clv": 615.87,
+        "mean_clv_disc": 466.93,
+        "median_clv_disc": 195.82,
+        "mean_spend": 589.37,
+        "revenue": 20628,
+        "corrected_cac": 600,
+        "claimed_cac": 600,
+        "naive_ltv_cac": 1.0265,
+        "corrected_ltv_cac": 0.78,
+        "conservative_ltv_cac": 0.33
+      },
+      "email_crm": {
+        "count": 45,
+        "true_count": 45,
+        "mean_clv": 841.09,
+        "mean_clv_disc": 637.68,
+        "median_clv_disc": 191.14,
+        "mean_spend": 744.88,
+        "revenue": 33520,
+        "corrected_cac": 55,
+        "claimed_cac": 55,
+        "naive_ltv_cac": 15.2925,
+        "corrected_ltv_cac": 11.59,
+        "conservative_ltv_cac": 3.48
+      },
+      "paid_meta": {
+        "count": 30,
+        "true_count": 30,
+        "mean_clv": 742.51,
+        "mean_clv_disc": 562.94,
+        "median_clv_disc": 173.3,
+        "mean_spend": 726.56,
+        "revenue": 21797,
+        "corrected_cac": 60,
+        "claimed_cac": 60,
+        "naive_ltv_cac": 12.3752,
+        "corrected_ltv_cac": 9.38,
+        "conservative_ltv_cac": 2.89
+      }
+    },
+    "2022": {
+      "paid_google": {
+        "count": 55,
+        "true_count": 55,
+        "mean_clv": 797.31,
+        "mean_clv_disc": 604.49,
+        "median_clv_disc": 171.67,
+        "mean_spend": 749.23,
+        "revenue": 41208,
+        "corrected_cac": 420,
+        "claimed_cac": 420,
+        "naive_ltv_cac": 1.8984,
+        "corrected_ltv_cac": 1.44,
+        "conservative_ltv_cac": 0.41
+      },
+      "email_crm": {
+        "count": 55,
+        "true_count": 55,
+        "mean_clv": 943.08,
+        "mean_clv_disc": 715.0,
+        "median_clv_disc": 180.48,
+        "mean_spend": 866.75,
+        "revenue": 47671,
+        "corrected_cac": 70,
+        "claimed_cac": 70,
+        "naive_ltv_cac": 13.4726,
+        "corrected_ltv_cac": 10.21,
+        "conservative_ltv_cac": 2.58
+      },
+      "paid_meta": {
+        "count": 70,
+        "true_count": 63,
+        "mean_clv": 727.67,
+        "mean_clv_disc": 551.69,
+        "median_clv_disc": 191.85,
+        "mean_spend": 685.19,
+        "revenue": 47963,
+        "corrected_cac": 110,
+        "claimed_cac": 99,
+        "naive_ltv_cac": 7.3502,
+        "corrected_ltv_cac": 5.02,
+        "conservative_ltv_cac": 1.74
+      },
+      "organic_search": {
+        "count": 47,
+        "true_count": 51,
+        "mean_clv": 1806.64,
+        "mean_clv_disc": 1369.72,
+        "median_clv_disc": 392.22,
+        "mean_spend": 1656.64,
+        "revenue": 77862,
+        "corrected_cac": 0,
+        "claimed_cac": 0,
+        "naive_ltv_cac": 0,
+        "corrected_ltv_cac": 0,
+        "conservative_ltv_cac": 0
+      },
+      "influencer": {
+        "count": 45,
+        "true_count": 45,
+        "mean_clv": 635.92,
+        "mean_clv_disc": 482.13,
+        "median_clv_disc": 174.52,
+        "mean_spend": 579.74,
+        "revenue": 26088,
+        "corrected_cac": 580,
+        "claimed_cac": 580,
+        "naive_ltv_cac": 1.0964,
+        "corrected_ltv_cac": 0.83,
+        "conservative_ltv_cac": 0.3
+      },
+      "direct": {
+        "count": 60,
+        "true_count": 63,
+        "mean_clv": 553.16,
+        "mean_clv_disc": 419.38,
+        "median_clv_disc": 146.16,
+        "mean_spend": 526.9,
+        "revenue": 31614,
+        "corrected_cac": 0,
+        "claimed_cac": 0,
+        "naive_ltv_cac": 0,
+        "corrected_ltv_cac": 0,
+        "conservative_ltv_cac": 0
+      }
+    },
+    "2023": {
+      "influencer": {
+        "count": 55,
+        "true_count": 55,
+        "mean_clv": 1316.61,
+        "mean_clv_disc": 998.2,
+        "median_clv_disc": 209.78,
+        "mean_spend": 1195.3,
+        "revenue": 65742,
+        "corrected_cac": 560,
+        "claimed_cac": 560,
+        "naive_ltv_cac": 2.3511,
+        "corrected_ltv_cac": 1.78,
+        "conservative_ltv_cac": 0.37
+      },
+      "email_crm": {
+        "count": 65,
+        "true_count": 65,
+        "mean_clv": 800.6,
+        "mean_clv_disc": 606.98,
+        "median_clv_disc": 328.34,
+        "mean_spend": 738.41,
+        "revenue": 47997,
+        "corrected_cac": 85,
+        "claimed_cac": 85,
+        "naive_ltv_cac": 9.4188,
+        "corrected_ltv_cac": 7.14,
+        "conservative_ltv_cac": 3.86
+      },
+      "direct": {
+        "count": 55,
+        "true_count": 62,
+        "mean_clv": 863.99,
+        "mean_clv_disc": 655.04,
+        "median_clv_disc": 176.26,
+        "mean_spend": 831.31,
+        "revenue": 45722,
+        "corrected_cac": 0,
+        "claimed_cac": 0,
+        "naive_ltv_cac": 0,
+        "corrected_ltv_cac": 0,
+        "conservative_ltv_cac": 0
+      },
+      "paid_meta": {
+        "count": 120,
+        "true_count": 96,
+        "mean_clv": 840.76,
+        "mean_clv_disc": 637.43,
+        "median_clv_disc": 172.08,
+        "mean_spend": 763.37,
+        "revenue": 91604,
+        "corrected_cac": 250,
+        "claimed_cac": 200,
+        "naive_ltv_cac": 4.2038,
+        "corrected_ltv_cac": 2.55,
+        "conservative_ltv_cac": 0.69
+      },
+      "organic_search": {
+        "count": 44,
+        "true_count": 61,
+        "mean_clv": 1404.1,
+        "mean_clv_disc": 1064.53,
+        "median_clv_disc": 343.92,
+        "mean_spend": 1326.57,
+        "revenue": 58369,
+        "corrected_cac": 0,
+        "claimed_cac": 0,
+        "naive_ltv_cac": 0,
+        "corrected_ltv_cac": 0,
+        "conservative_ltv_cac": 0
+      },
+      "paid_google": {
+        "count": 70,
+        "true_count": 70,
+        "mean_clv": 949.08,
+        "mean_clv_disc": 719.55,
+        "median_clv_disc": 172.51,
+        "mean_spend": 860.25,
+        "revenue": 60217,
+        "corrected_cac": 500,
+        "claimed_cac": 500,
+        "naive_ltv_cac": 1.8982,
+        "corrected_ltv_cac": 1.44,
+        "conservative_ltv_cac": 0.35
+      }
+    },
+    "2024": {
+      "paid_google": {
+        "count": 85,
+        "true_count": 85,
+        "mean_clv": 1454.99,
+        "mean_clv_disc": 1103.11,
+        "median_clv_disc": 206.12,
+        "mean_spend": 1401.25,
+        "revenue": 119106,
+        "corrected_cac": 580,
+        "claimed_cac": 580,
+        "naive_ltv_cac": 2.5086,
+        "corrected_ltv_cac": 1.9,
+        "conservative_ltv_cac": 0.36
+      },
+      "paid_meta": {
+        "count": 165,
+        "true_count": 119,
+        "mean_clv": 678.21,
+        "mean_clv_disc": 514.19,
+        "median_clv_disc": 165.29,
+        "mean_spend": 617.06,
+        "revenue": 101815,
+        "corrected_cac": 450,
+        "claimed_cac": 325,
+        "naive_ltv_cac": 2.0897,
+        "corrected_ltv_cac": 1.14,
+        "conservative_ltv_cac": 0.37
+      },
+      "influencer": {
+        "count": 60,
+        "true_count": 60,
+        "mean_clv": 1434.35,
+        "mean_clv_disc": 1087.46,
+        "median_clv_disc": 208.13,
+        "mean_spend": 1304.52,
+        "revenue": 78271,
+        "corrected_cac": 560,
+        "claimed_cac": 560,
+        "naive_ltv_cac": 2.5613,
+        "corrected_ltv_cac": 1.94,
+        "conservative_ltv_cac": 0.37
+      },
+      "direct": {
+        "count": 50,
+        "true_count": 67,
+        "mean_clv": 1265.2,
+        "mean_clv_disc": 959.22,
+        "median_clv_disc": 154.87,
+        "mean_spend": 1212.09,
+        "revenue": 60605,
+        "corrected_cac": 0,
+        "claimed_cac": 0,
+        "naive_ltv_cac": 0,
+        "corrected_ltv_cac": 0,
+        "conservative_ltv_cac": 0
+      },
+      "email_crm": {
+        "count": 75,
+        "true_count": 75,
+        "mean_clv": 1549.8,
+        "mean_clv_disc": 1174.99,
+        "median_clv_disc": 462.58,
+        "mean_spend": 1435.82,
+        "revenue": 107686,
+        "corrected_cac": 95,
+        "claimed_cac": 95,
+        "naive_ltv_cac": 16.3137,
+        "corrected_ltv_cac": 12.37,
+        "conservative_ltv_cac": 4.87
+      },
+      "organic_search": {
+        "count": 35,
+        "true_count": 64,
+        "mean_clv": 996.47,
+        "mean_clv_disc": 755.48,
+        "median_clv_disc": 529.24,
+        "mean_spend": 905.61,
+        "revenue": 31696,
+        "corrected_cac": 0,
+        "claimed_cac": 0,
+        "naive_ltv_cac": 0,
+        "corrected_ltv_cac": 0,
+        "conservative_ltv_cac": 0
+      }
+    },
+    "2025": {
+      "paid_meta": {
+        "count": 200,
+        "true_count": 132,
+        "mean_clv": 689.25,
+        "mean_clv_disc": 522.56,
+        "median_clv_disc": 225.93,
+        "mean_spend": 584.58,
+        "revenue": 116916,
+        "corrected_cac": 606,
+        "claimed_cac": 400,
+        "naive_ltv_cac": 1.7233,
+        "corrected_ltv_cac": 0.86,
+        "conservative_ltv_cac": 0.37
+      },
+      "email_crm": {
+        "count": 80,
+        "true_count": 76,
+        "mean_clv": 1692.33,
+        "mean_clv_disc": 1283.05,
+        "median_clv_disc": 298.86,
+        "mean_spend": 1348.76,
+        "revenue": 107901,
+        "corrected_cac": 105,
+        "claimed_cac": 100,
+        "naive_ltv_cac": 16.9657,
+        "corrected_ltv_cac": 12.19,
+        "conservative_ltv_cac": 2.84
+      },
+      "organic_search": {
+        "count": 50,
+        "true_count": 118,
+        "mean_clv": 2725.34,
+        "mean_clv_disc": 2066.24,
+        "median_clv_disc": 397.11,
+        "mean_spend": 2066.5,
+        "revenue": 103325,
+        "corrected_cac": 0,
+        "claimed_cac": 0,
+        "naive_ltv_cac": 0,
+        "corrected_ltv_cac": 0,
+        "conservative_ltv_cac": 0
+      },
+      "influencer": {
+        "count": 60,
+        "true_count": 53,
+        "mean_clv": 3291.97,
+        "mean_clv_disc": 2495.83,
+        "median_clv_disc": 538.37,
+        "mean_spend": 2681.61,
+        "revenue": 160896,
+        "corrected_cac": 566,
+        "claimed_cac": 500,
+        "naive_ltv_cac": 6.5844,
+        "corrected_ltv_cac": 4.41,
+        "conservative_ltv_cac": 0.95
+      },
+      "paid_google": {
+        "count": 90,
+        "true_count": 70,
+        "mean_clv": 772.16,
+        "mean_clv_disc": 585.42,
+        "median_clv_disc": 267.95,
+        "mean_spend": 636.57,
+        "revenue": 57292,
+        "corrected_cac": 643,
+        "claimed_cac": 500,
+        "naive_ltv_cac": 1.544,
+        "corrected_ltv_cac": 0.91,
+        "conservative_ltv_cac": 0.42
+      },
+      "direct": {
+        "count": 20,
+        "true_count": 51,
+        "mean_clv": 737.29,
+        "mean_clv_disc": 558.98,
+        "median_clv_disc": 170.49,
+        "mean_spend": 598.87,
+        "revenue": 11977,
+        "corrected_cac": 0,
+        "claimed_cac": 0,
+        "naive_ltv_cac": 0,
+        "corrected_ltv_cac": 0,
+        "conservative_ltv_cac": 0
+      }
+    }
+  },
+  "clv_hist_by_year":   {
+    "2025": {
+      "bins": [
+        372,
+        58,
+        19,
+        12,
+        6,
+        5,
+        2,
+        0,
+        2,
+        1,
+        2,
+        4,
+        0,
+        4,
+        1,
+        0,
+        1,
+        2,
+        1,
+        3,
+        4,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "edges": [
+        0,
+        700,
+        1400,
+        2100,
+        2800,
+        3500,
+        4200,
+        4900,
+        5600,
+        6300,
+        7000,
+        7700,
+        8400,
+        9100,
+        9800,
+        10500,
+        11200,
+        11900,
+        12600,
+        13300,
+        14000,
+        14700,
+        15400,
+        16100,
+        16800,
+        17500,
+        18200,
+        18900,
+        19600,
+        20300,
+        21000
+      ],
+      "bin_width": 700,
+      "mean": 1048.17,
+      "median": 281.48
+    },
+    "2021": {
+      "bins": [
+        204,
+        23,
+        9,
+        7,
+        0,
+        1,
+        0,
+        0,
+        0,
+        3,
+        0,
+        1,
+        2,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "edges": [
+        0,
+        700,
+        1400,
+        2100,
+        2800,
+        3500,
+        4200,
+        4900,
+        5600,
+        6300,
+        7000,
+        7700,
+        8400,
+        9100,
+        9800,
+        10500,
+        11200,
+        11900,
+        12600,
+        13300,
+        14000,
+        14700,
+        15400,
+        16100,
+        16800,
+        17500,
+        18200,
+        18900,
+        19600,
+        20300,
+        21000
+      ],
+      "bin_width": 700,
+      "mean": 590.47,
+      "median": 185.55
+    },
+    "2022": {
+      "bins": [
+        267,
+        30,
+        12,
+        11,
+        0,
+        0,
+        0,
+        2,
+        1,
+        1,
+        4,
+        0,
+        1,
+        2,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "edges": [
+        0,
+        700,
+        1400,
+        2100,
+        2800,
+        3500,
+        4200,
+        4900,
+        5600,
+        6300,
+        7000,
+        7700,
+        8400,
+        9100,
+        9800,
+        10500,
+        11200,
+        11900,
+        12600,
+        13300,
+        14000,
+        14700,
+        15400,
+        16100,
+        16800,
+        17500,
+        18200,
+        18900,
+        19600,
+        20300,
+        21000
+      ],
+      "bin_width": 700,
+      "mean": 669.96,
+      "median": 185.16
+    },
+    "2023": {
+      "bins": [
+        315,
+        47,
+        14,
+        10,
+        3,
+        1,
+        2,
+        2,
+        4,
+        1,
+        4,
+        2,
+        0,
+        1,
+        1,
+        2,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "edges": [
+        0,
+        700,
+        1400,
+        2100,
+        2800,
+        3500,
+        4200,
+        4900,
+        5600,
+        6300,
+        7000,
+        7700,
+        8400,
+        9100,
+        9800,
+        10500,
+        11200,
+        11900,
+        12600,
+        13300,
+        14000,
+        14700,
+        15400,
+        16100,
+        16800,
+        17500,
+        18200,
+        18900,
+        19600,
+        20300,
+        21000
+      ],
+      "bin_width": 700,
+      "mean": 743.47,
+      "median": 183.49
+    },
+    "2024": {
+      "bins": [
+        357,
+        56,
+        19,
+        9,
+        4,
+        3,
+        1,
+        0,
+        0,
+        1,
+        4,
+        2,
+        3,
+        5,
+        4,
+        0,
+        0,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "edges": [
+        0,
+        700,
+        1400,
+        2100,
+        2800,
+        3500,
+        4200,
+        4900,
+        5600,
+        6300,
+        7000,
+        7700,
+        8400,
+        9100,
+        9800,
+        10500,
+        11200,
+        11900,
+        12600,
+        13300,
+        14000,
+        14700,
+        15400,
+        16100,
+        16800,
+        17500,
+        18200,
+        18900,
+        19600,
+        20300,
+        21000
+      ],
+      "bin_width": 700,
+      "mean": 864.64,
+      "median": 208.29
+    }
+  },
+  "nps_dist_by_year": {
+    "2021": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      40,
+      25,
+      73,
+      110
+    ],
+    "2022": [
+      0,
+      1,
+      0,
+      0,
+      3,
+      4,
+      4,
+      48,
+      67,
+      89,
+      116
+    ],
+    "2023": [
+      0,
+      1,
+      1,
+      2,
+      7,
+      5,
+      5,
+      61,
+      96,
+      93,
+      138
+    ],
+    "2024": [
+      2,
+      4,
+      5,
+      4,
+      14,
+      14,
+      11,
+      87,
+      121,
+      89,
+      119
+    ],
+    "2025": [
+      0,
+      0,
+      0,
+      3,
+      7,
+      32,
+      39,
+      90,
+      100,
+      108,
+      121
+    ]
+  },
+  "tier_data_by_year": {
+    "2021": {
+      "Light": {
+        "count": 150,
+        "mean_nps": 9.15,
+        "nps_score": 80.0,
+        "mean_spend": 150.88,
+        "promoters": 121,
+        "passives": 28,
+        "detractors": 1
+      },
+      "Medium": {
+        "count": 75,
+        "mean_nps": 8.73,
+        "nps_score": 60.0,
+        "mean_spend": 726.17,
+        "promoters": 45,
+        "passives": 30,
+        "detractors": 0
+      },
+      "Heavy": {
+        "count": 18,
+        "mean_nps": 8.94,
+        "nps_score": 72.22,
+        "mean_spend": 2393.99,
+        "promoters": 13,
+        "passives": 5,
+        "detractors": 0
+      },
+      "Whale": {
+        "count": 7,
+        "mean_nps": 8.57,
+        "nps_score": 42.86,
+        "mean_spend": 8196.48,
+        "promoters": 4,
+        "passives": 2,
+        "detractors": 1
+      }
+    },
+    "2022": {
+      "Light": {
+        "count": 200,
+        "mean_nps": 8.95,
+        "nps_score": 70.0,
+        "mean_spend": 151.72,
+        "promoters": 144,
+        "passives": 52,
+        "detractors": 4
+      },
+      "Medium": {
+        "count": 95,
+        "mean_nps": 8.43,
+        "nps_score": 43.16,
+        "mean_spend": 735.19,
+        "promoters": 47,
+        "passives": 42,
+        "detractors": 6
+      },
+      "Heavy": {
+        "count": 25,
+        "mean_nps": 8.04,
+        "nps_score": 28.0,
+        "mean_spend": 2374.48,
+        "promoters": 8,
+        "passives": 16,
+        "detractors": 1
+      },
+      "Whale": {
+        "count": 12,
+        "mean_nps": 8.17,
+        "nps_score": 41.67,
+        "mean_spend": 9404.76,
+        "promoters": 6,
+        "passives": 5,
+        "detractors": 1
+      }
+    },
+    "2023": {
+      "Light": {
+        "count": 235,
+        "mean_nps": 9.1,
+        "nps_score": 74.89,
+        "mean_spend": 147.41,
+        "promoters": 181,
+        "passives": 49,
+        "detractors": 5
+      },
+      "Medium": {
+        "count": 120,
+        "mean_nps": 8.2,
+        "nps_score": 32.5,
+        "mean_spend": 728.28,
+        "promoters": 44,
+        "passives": 71,
+        "detractors": 5
+      },
+      "Heavy": {
+        "count": 35,
+        "mean_nps": 7.26,
+        "nps_score": -2.86,
+        "mean_spend": 2375.35,
+        "promoters": 4,
+        "passives": 26,
+        "detractors": 5
+      },
+      "Whale": {
+        "count": 19,
+        "mean_nps": 6.74,
+        "nps_score": -21.05,
+        "mean_spend": 8656.78,
+        "promoters": 2,
+        "passives": 11,
+        "detractors": 6
+      }
+    },
+    "2024": {
+      "Light": {
+        "count": 260,
+        "mean_nps": 8.9,
+        "nps_score": 68.46,
+        "mean_spend": 155.5,
+        "promoters": 185,
+        "passives": 68,
+        "detractors": 7
+      },
+      "Medium": {
+        "count": 145,
+        "mean_nps": 7.17,
+        "nps_score": -5.52,
+        "mean_spend": 745.15,
+        "promoters": 17,
+        "passives": 103,
+        "detractors": 25
+      },
+      "Heavy": {
+        "count": 40,
+        "mean_nps": 7.3,
+        "nps_score": -5.0,
+        "mean_spend": 2376.16,
+        "promoters": 5,
+        "passives": 28,
+        "detractors": 7
+      },
+      "Whale": {
+        "count": 25,
+        "mean_nps": 5.68,
+        "nps_score": -56.0,
+        "mean_spend": 10226.21,
+        "promoters": 1,
+        "passives": 9,
+        "detractors": 15
+      }
+    },
+    "2025": {
+      "Light": {
+        "count": 267,
+        "mean_nps": 9.01,
+        "nps_score": 70.04,
+        "mean_spend": 151.12,
+        "promoters": 190,
+        "passives": 74,
+        "detractors": 3
+      },
+      "Medium": {
+        "count": 164,
+        "mean_nps": 7.45,
+        "nps_score": -1.22,
+        "mean_spend": 752.05,
+        "promoters": 36,
+        "passives": 90,
+        "detractors": 38
+      },
+      "Heavy": {
+        "count": 42,
+        "mean_nps": 6.57,
+        "nps_score": -28.57,
+        "mean_spend": 2606.87,
+        "promoters": 3,
+        "passives": 24,
+        "detractors": 15
+      },
+      "Whale": {
+        "count": 27,
+        "mean_nps": 5.15,
+        "nps_score": -92.59,
+        "mean_spend": 10560.52,
+        "promoters": 0,
+        "passives": 2,
+        "detractors": 25
+      }
+    }
+  }
+};
+const YEARS = DATA.years;
+const CURRENT = DATA.yearly[DATA.yearly.length - 1];
+const PRIOR   = DATA.yearly[DATA.yearly.length - 2];
+const H = DATA.headline;   // canonical 2025 figures (matches CURRENT)
+
+const fmt = {
+  aed:   v => 'AED ' + Math.round(v).toLocaleString('en-US'),
+  pct:   v => v.toFixed(1) + '%',
+  int:   v => v.toLocaleString('en-US'),
+  ratio: v => v.toFixed(2) + 'x',
+  nps:   v => (v >= 0 ? '+' : '') + (Math.round(v*10)/10).toFixed(1),
+};
+function pctChange(cur, prev) { if (!prev) return null; return (cur - prev) / prev * 100; }
+function setTrend(id, current, prior, higherIsBetter = true) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const change = pctChange(current, prior);
+  if (change === null) { el.textContent = '—'; el.className = 'trend flat'; return; }
+  const arrow = change > 0.1 ? '↗' : change < -0.1 ? '↘' : '→';
+  let cls = 'flat';
+  if (Math.abs(change) > 0.5) {
+    const isGood = (change > 0) === higherIsBetter;
+    cls = isGood ? 'up' : 'down';
+  }
+  el.className = 'trend ' + cls;
+  el.textContent = arrow + '  ' + (change >= 0 ? '+' : '') + change.toFixed(1) + '%  vs prior year';
+}
+
+document.getElementById('period-label').textContent = 'FY ' + CURRENT.year + '  ·  comparison vs FY ' + PRIOR.year;
+
+// All KPI values use the REAL headline (not the yearly aggregate).
+document.getElementById('kpi-n').textContent     = fmt.int(H.n);
+setTrend('kpi-n-trend', H.n, PRIOR.n, true);
+document.getElementById('kpi-clv').textContent   = fmt.aed(H.mean_clv);
+setTrend('kpi-clv-trend', H.mean_clv, PRIOR.mean_clv, true);
+document.getElementById('kpi-nps').textContent   = fmt.nps(H.nps_score);
+setTrend('kpi-nps-trend', H.nps_score, PRIOR.nps_score, true);
+document.getElementById('kpi-ret').textContent   = fmt.pct(H.retention_pct);
+setTrend('kpi-ret-trend', H.retention_pct, PRIOR.retention_pct, true);
+document.getElementById('kpi-ret-sub').textContent = H.active + ' of ' + H.n + ' active';
+document.getElementById('kpi-cac').textContent   = fmt.aed(H.blended_cac);
+setTrend('kpi-cac-trend', H.blended_cac, PRIOR.blended_cac, false);
+document.getElementById('kpi-cac-sub').textContent = 'paid channels, blended, post-trap';
+const ltvcac = H.blended_ltv_cac;
+const ltvcac_prior = PRIOR.mean_clv / PRIOR.blended_cac;
+document.getElementById('kpi-ltv').textContent   = fmt.ratio(ltvcac);
+setTrend('kpi-ltv-trend', ltvcac, ltvcac_prior, true);
+let zone = 'healthy (3 to 5)';
+if (ltvcac > 5) zone = 'under-invested (above 5)';
+else if (ltvcac < 3 && ltvcac >= 1) zone = 'marginal (1 to 3)';
+else if (ltvcac < 1) zone = 'destruction (below 1)';
+document.getElementById('kpi-ltv-sub').textContent = zone + '  ·  post-trap, discounted';
+document.getElementById('kpi-rev').textContent   = fmt.aed(H.total_revenue);
+setTrend('kpi-rev-trend', H.total_revenue, PRIOR.total_revenue, true);
+document.getElementById('kpi-rev-sub').textContent = 'across the full customer base';
+document.getElementById('kpi-w').textContent     = fmt.pct(DATA.top5_share_of_rev);
+setTrend('kpi-w-trend', DATA.top5_share_of_rev, PRIOR.top5_share_pct, false);
+document.getElementById('kpi-w-sub').textContent = 'share of revenue from top 5%';
+
+const T = {
+  axisColor: '#6b7280', gridColor: '#e5e7eb',
+  primary: '#1e3a8a', primarySoft: 'rgba(30,58,138,0.7)',
+};
+
+// Page-1 minicharts — all use REAL data
+new Chart(document.getElementById('mini-customers'), {
+  type: 'doughnut',
+  data: { labels: ['Active','Churned'],
+          datasets: [{ data: [H.active, H.churned], backgroundColor: [T.primary, '#cbd5e1'], borderWidth: 0 }] },
+  options: { responsive: true, maintainAspectRatio: false, animation: false, cutout: '62%',
+             plugins: { legend: { display: true, position: 'bottom', labels: { color: T.axisColor, font: { size: 10 }, padding: 6, boxWidth: 8 } },
+                        tooltip: { backgroundColor: '#1e293b' } } }
+});
+
+const CLV_CURRENT = DATA.clv_hist;
+new Chart(document.getElementById('mini-clv'), {
+  type: 'bar',
+  data: { labels: CLV_CURRENT.edges.slice(0,-1).map(e => Math.round(e/1000) + 'K'),
+          datasets: [{ data: CLV_CURRENT.bins, backgroundColor: T.primarySoft, borderWidth: 0 }] },
+  options: {
+    responsive: true, maintainAspectRatio: false, animation: false,
+    plugins: { legend: { display: false }, tooltip: { backgroundColor: '#1e293b' } },
+    scales: {
+      x: { title: { display: true, text: 'CLV bin (AED, thousands)', color: T.axisColor, font: { size: 10, weight: 'bold' } },
+           ticks: { color: T.axisColor, font: { size: 9 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 6 },
+           grid: { display: false } },
+      y: { title: { display: true, text: 'Customers', color: T.axisColor, font: { size: 10, weight: 'bold' } },
+           ticks: { color: T.axisColor, font: { size: 9 } },
+           grid: { color: T.gridColor, drawBorder: false }, beginAtZero: true }
+    }
+  }
+});
+
+new Chart(document.getElementById('mini-nps'), {
+  type: 'bar',
+  data: { labels: [...Array(11)].map((_,i)=>i.toString()),
+          datasets: [{ data: DATA.nps_dist,
+                       backgroundColor: DATA.nps_dist.map((_,i) => i <= 6 ? '#cbd5e1' : i <= 8 ? '#94a3b8' : T.primary),
+                       borderWidth: 0 }] },
+  options: {
+    responsive: true, maintainAspectRatio: false, animation: false,
+    plugins: { legend: { display: false }, tooltip: { backgroundColor: '#1e293b' } },
+    scales: {
+      x: { title: { display: true, text: 'NPS response (0 to 10)', color: T.axisColor, font: { size: 10, weight: 'bold' } },
+           ticks: { color: T.axisColor, font: { size: 9 } }, grid: { display: false } },
+      y: { title: { display: true, text: 'Customers', color: T.axisColor, font: { size: 10, weight: 'bold' } },
+           ticks: { color: T.axisColor, font: { size: 9 } }, grid: { color: T.gridColor, drawBorder: false }, beginAtZero: true }
+    }
+  }
+});
+
+document.querySelectorAll('.tile').forEach(t => {
+  t.addEventListener('click', () => showDrill(t.dataset.drill));
+});
+
+let activeCharts = [];
+function clearCharts() { activeCharts.forEach(c => c.destroy()); activeCharts = []; }
+function hideDrill() {
+  document.getElementById('drill').classList.remove('active');
+  document.getElementById('cockpit').style.display = 'grid';
+  clearCharts();
+}
+function showDrill(key) {
+  document.getElementById('cockpit').style.display = 'none';
+  document.getElementById('drill').classList.add('active');
+  clearCharts();
+  const title = document.getElementById('drill-title');
+  const narr  = document.getElementById('drill-narrative');
+  const body  = document.getElementById('drill-body');
+  body.innerHTML = '';
+  ({ customers: renderCustomers, clv: renderCLV, nps: renderNPS,
+     retention: renderRetention, cac: renderCAC, ltvcac: renderLTVCAC,
+     revenue: renderRevenue, whales: renderWhales })[key](title, narr, body);
+  window.scrollTo(0, 0);
+}
+function chartOpts(title, xt, yt, withLegend = true, annotations = null) {
+  const opts = {
+    responsive: true, maintainAspectRatio: false, animation: { duration: 400 },
+    plugins: {
+      title: { display: !!title, text: title, color: T.axisColor, font: { size: 14, weight: 'bold' }, padding: 8 },
+      legend: { display: withLegend, position: 'bottom', labels: { color: T.axisColor, font: { size: 11 }, boxWidth: 12 } },
+      tooltip: { backgroundColor: '#1e293b', titleColor: '#f1f5f9', bodyColor: '#e2e8f0' }
+    },
+    scales: {
+      x: { title: { display: !!xt, text: xt, color: T.axisColor, font: { size: 11, weight: 'bold' } },
+           ticks: { color: T.axisColor }, grid: { color: T.gridColor, drawBorder: false } },
+      y: { title: { display: !!yt, text: yt, color: T.axisColor, font: { size: 11, weight: 'bold' } },
+           ticks: { color: T.axisColor }, grid: { color: T.gridColor, drawBorder: false }, beginAtZero: true }
+    }
+  };
+  if (annotations) opts.plugins.annotation = { annotations };
+  return opts;
+}
+
+function yearPillsHTML(currentYear) {
+  let html = '<div class="year-pills-row"><span class="year-pills-label">Snapshot year</span><div class="year-pills">';
+  DATA.years.forEach(y => {
+    const active = String(y) === String(currentYear) ? ' active' : '';
+    html += '<button class="pill' + active + '" data-year="' + y + '">' + y + '</button>';
+  });
+  html += '</div></div>';
+  return html;
+}
+function attachYearPills(onChange, defaultYear) {
+  const pills = document.querySelectorAll('.year-pills .pill');
+  pills.forEach(p => {
+    p.addEventListener('click', () => {
+      pills.forEach(x => x.classList.remove('active'));
+      p.classList.add('active');
+      onChange(p.dataset.year);
+    });
+  });
+}
+
+
+function renderCustomers(title, narr, body) {
+  title.textContent = 'Customer Base  ·  5 year history';
+  narr.innerHTML = '<strong>The base has grown from 250 in 2021 to 500 in 2025.</strong>  Year-over-year growth has slowed.';
+  body.innerHTML = '<div class="chart-wrap"><canvas id="d-customers"></canvas></div>';
+  activeCharts.push(new Chart(document.getElementById('d-customers'), {
+    type: 'bar',
+    data: { labels: YEARS, datasets: [{ label: 'Customers', data: DATA.yearly.map(y => y.n),
+            backgroundColor: T.primarySoft, borderWidth: 0 }] },
+    options: chartOpts('Customer base by year', 'Fiscal year', 'Customers', false)
+  }));
+}
+
+function renderCLV(title, narr, body) {
+  title.textContent = 'Mean CLV  ·  shape and history';
+  narr.innerHTML = '<strong>Mean CLV ' + fmt.aed(H.mean_clv) + ' vs median ' + fmt.aed(H.median_clv) + '.</strong>  ' +
+    'The right-tail customers pull the mean (red dashed) far above the median (green dashed).  ' +
+    'Click a year to watch the gap widen as whales accumulated.';
+  body.innerHTML =
+    yearPillsHTML('2025') +
+    '<div class="chart-wrap"><canvas id="d-clv-hist"></canvas></div>' +
+    '<div class="chart-wrap"><canvas id="d-clv-trend"></canvas></div>';
+  function drawHist(year) {
+    const hist = DATA.clv_hist_by_year[String(year)];
+    const bw = hist.bin_width;
+    const labels = hist.edges.slice(0, -1).map(e => Math.round(e).toLocaleString());
+    // Convert AED values to bar-index positions for vertical line annotations
+    const meanX   = (hist.mean   / bw) - 0.5;
+    const medianX = (hist.median / bw) - 0.5;
+    const annotations = {
+      meanLine: {
+        type: 'line',
+        xMin: meanX, xMax: meanX,
+        borderColor: '#dc2626', borderWidth: 2, borderDash: [6, 4],
+        label: {
+          display: true,
+          content: 'Mean: AED ' + Math.round(hist.mean).toLocaleString(),
+          position: 'start',
+          backgroundColor: 'rgba(220,38,38,0.92)',
+          color: '#fff',
+          font: { size: 11, weight: 'bold' },
+          padding: 6
+        }
+      },
+      medianLine: {
+        type: 'line',
+        xMin: medianX, xMax: medianX,
+        borderColor: '#16a34a', borderWidth: 2, borderDash: [6, 4],
+        label: {
+          display: true,
+          content: 'Median: AED ' + Math.round(hist.median).toLocaleString(),
+          position: 'end',
+          backgroundColor: 'rgba(22,163,74,0.92)',
+          color: '#fff',
+          font: { size: 11, weight: 'bold' },
+          padding: 6
+        }
+      }
+    };
+    return new Chart(document.getElementById('d-clv-hist'), {
+      type: 'bar',
+      data: { labels, datasets: [{ label: 'Customers', data: hist.bins, backgroundColor: T.primarySoft, borderWidth: 0 }] },
+      options: chartOpts('CLV distribution, FY ' + year + '  ·  mean vs median gap = whale skew', 'CLV (AED)', 'Customers', false, annotations)
+    });
+  }
+  activeCharts.push(drawHist(2025));
+  activeCharts.push(new Chart(document.getElementById('d-clv-trend'), {
+    type: 'line',
+    data: { labels: YEARS, datasets: [
+      { label: 'Mean CLV',   data: DATA.yearly.map(y => y.mean_clv),   borderColor: T.primary, backgroundColor: T.primary, tension: 0.2, pointRadius: 4 },
+      { label: 'Median CLV', data: DATA.yearly.map(y => y.median_clv), borderColor: '#94a3b8', backgroundColor: '#94a3b8', tension: 0.2, pointRadius: 4, borderDash: [5, 4] }
+    ]},
+    options: chartOpts('Mean vs median CLV over 5 years', 'Fiscal year', 'CLV (AED)')
+  }));
+  attachYearPills(year => {
+    activeCharts[0].destroy();
+    activeCharts[0] = drawHist(year);
+  });
+}
+
+function renderNPS(title, narr, body) {
+  title.textContent = 'Net Promoter Score  ·  tier-level story';
+  narr.innerHTML = '<strong>Headline NPS slid from +60 to +30.</strong>  Light buyers stayed happy (+71).  Whales collapsed from +30 to -93.  The brand satisfies the customers who pay the least.';
+  body.innerHTML =
+    yearPillsHTML('2025') +
+    '<div class="chart-row">' +
+      '<div class="chart-wrap"><canvas id="d-nps-dist"></canvas></div>' +
+      '<div class="chart-wrap"><canvas id="d-nps-trend"></canvas></div>' +
+    '</div>' +
+    '<div class="chart-wrap"><canvas id="d-nps-tier-trend"></canvas></div>';
+  function drawNpsDist(year) {
+    const dist = DATA.nps_dist_by_year[String(year)];
+    return new Chart(document.getElementById('d-nps-dist'), {
+      type: 'bar',
+      data: { labels: [...Array(11)].map((_,i)=>i.toString()),
+              datasets: [{ label: 'Responses', data: dist,
+                           backgroundColor: dist.map((_,i)=> i <= 6 ? '#cbd5e1' : i <= 8 ? '#94a3b8' : T.primary),
+                           borderWidth: 0 }] },
+      options: chartOpts('NPS response distribution, FY ' + year, 'Response (0 to 10)', 'Customers', false)
+    });
+  }
+  activeCharts.push(drawNpsDist(2025));
+  activeCharts.push(new Chart(document.getElementById('d-nps-trend'), {
+    type: 'line',
+    data: { labels: YEARS, datasets: [{ label: 'Aggregate NPS', data: DATA.yearly.map(y => y.nps_score),
+            borderColor: T.primary, backgroundColor: 'rgba(30,58,138,0.15)', tension: 0.2, pointRadius: 5, fill: true }] },
+    options: chartOpts('Aggregate NPS by year', 'Fiscal year', 'NPS score', false)
+  }));
+  const TIER_COLORS = { Light: '#cbd5e1', Medium: '#94a3b8', Heavy: '#475569', Whale: T.primary };
+  const tierLines = Object.keys(DATA.tier_nps).map(t => ({
+    label: t, data: DATA.tier_nps[t],
+    borderColor: TIER_COLORS[t], backgroundColor: TIER_COLORS[t],
+    borderWidth: t === 'Whale' ? 3 : 2, tension: 0.2, pointRadius: 4, fill: false
+  }));
+  activeCharts.push(new Chart(document.getElementById('d-nps-tier-trend'), {
+    type: 'line',
+    data: { labels: YEARS, datasets: tierLines },
+    options: chartOpts('NPS by spend tier  ·  whales collapsing', 'Fiscal year', 'NPS score')
+  }));
+  attachYearPills(year => {
+    activeCharts[0].destroy();
+    activeCharts[0] = drawNpsDist(year);
+  });
+}
+
+function renderRetention(title, narr, body) {
+  title.textContent = 'Retention  ·  5 year history';
+  narr.innerHTML = '<strong>Retention has slid from 70 percent to ' + fmt.pct(H.retention_pct) + '.</strong>  ' +
+    'A 13 point drop over four years.  The pattern correlates with the NPS decline in the heavy and whale tiers.';
+  body.innerHTML = '<div class="chart-wrap"><canvas id="d-ret"></canvas></div>';
+  activeCharts.push(new Chart(document.getElementById('d-ret'), {
+    type: 'line',
+    data: { labels: YEARS, datasets: [{ label: 'Retention', data: DATA.yearly.map(y => y.retention_pct),
+            borderColor: T.primary, backgroundColor: 'rgba(30,58,138,0.12)', tension: 0.2, pointRadius: 5, fill: true }] },
+    options: chartOpts('Retention rate by year', 'Fiscal year', 'Active customers (%)', false)
+  }));
+}
+
+function renderCAC(title, narr, body) {
+  title.textContent = 'Blended CAC  ·  channel history';
+  narr.innerHTML = '<strong>Blended CAC has crept from AED 250 to ' + fmt.aed(H.blended_cac) + '.</strong>  ' +
+    'paid_meta drove most of the climb (AED 250 to AED 606); email_crm stayed cheap and stable.';
+  body.innerHTML =
+    '<div class="chart-wrap"><canvas id="d-cac-blended"></canvas></div>' +
+    '<div class="chart-wrap"><canvas id="d-cac-channel"></canvas></div>';
+  activeCharts.push(new Chart(document.getElementById('d-cac-blended'), {
+    type: 'line',
+    data: { labels: YEARS, datasets: [{ label: 'Blended CAC', data: DATA.yearly.map(y => y.blended_cac),
+            borderColor: T.primary, backgroundColor: 'rgba(30,58,138,0.12)', tension: 0.2, pointRadius: 5, fill: true }] },
+    options: chartOpts('Blended CAC over 5 years', 'Fiscal year', 'CAC (AED)', false)
+  }));
+  const CHAN_COLORS = { paid_meta: T.primary, paid_google: '#475569', influencer: '#94a3b8', email_crm: '#cbd5e1' };
+  const channelLines = Object.keys(DATA.channel_cac).map(ch => ({
+    label: ch, data: DATA.channel_cac[ch],
+    borderColor: CHAN_COLORS[ch], backgroundColor: CHAN_COLORS[ch],
+    borderWidth: ch === 'paid_meta' ? 3 : 2, tension: 0.2, pointRadius: 4, fill: false
+  }));
+  activeCharts.push(new Chart(document.getElementById('d-cac-channel'), {
+    type: 'line',
+    data: { labels: YEARS, datasets: channelLines },
+    options: chartOpts('Channel CAC  ·  paid_meta climbing', 'Fiscal year', 'CAC (AED)')
+  }));
+}
+
+function renderLTVCAC(title, narr, body) {
+  title.textContent = 'LTV : CAC  ·  per channel and per buying tier';
+  narr.innerHTML = '<strong>The zone framework (S04 slide 13) overlays the chart.</strong>  ' +
+    '<span class="zone-pill zone-destruction">below 1 destruction</span>  ' +
+    '<span class="zone-pill zone-marginal">1 to 3 marginal</span>  ' +
+    '<span class="zone-pill zone-healthy">3 to 5 healthy</span>  ' +
+    '<span class="zone-pill zone-underinvest">above 5 under-invested</span>.  ' +
+    'All ratios use post-trap CAC and CLV discounted at 10% WACC over 5 years.';
+  body.innerHTML =
+    yearPillsHTML('2025') +
+    '<div class="chart-wrap"><canvas id="d-ltv-channel"></canvas></div>' +
+    '<div class="chart-wrap"><canvas id="d-ltv-tier"></canvas></div>' +
+    '<div class="chart-wrap"><canvas id="d-ltv-channel-trend"></canvas></div>' +
+    '<table>' +
+    '<colgroup><col style="width:22%"><col style="width:18%"><col style="width:18%"><col style="width:18%"><col style="width:24%"></colgroup>' +
+    '<thead><tr><th>Channel</th><th class="right">Mean CLV (disc.)</th><th class="right">Corrected CAC</th><th class="right">LTV : CAC</th><th>Zone</th></tr></thead>' +
+    '<tbody id="tbl-ltv"></tbody></table>' +
+    '<table style="margin-top:18px;">' +
+    '<colgroup><col style="width:22%"><col style="width:18%"><col style="width:18%"><col style="width:18%"><col style="width:24%"></colgroup>' +
+    '<thead><tr><th>Buying tier</th><th class="right">Customers</th><th class="right">Mean CLV (disc.)</th><th class="right">LTV : CAC</th><th>Zone</th></tr></thead>' +
+    '<tbody id="tbl-ltv-tier"></tbody></table>';
+
+  function zoneOf(r, hasCac) {
+    if (!hasCac) return { lbl: 'owned (n/a)', cls: 'zone-na' };
+    if (r < 1)   return { lbl: 'destruction',    cls: 'zone-destruction' };
+    if (r < 3)   return { lbl: 'marginal',       cls: 'zone-marginal' };
+    if (r < 5)   return { lbl: 'healthy',        cls: 'zone-healthy' };
+    return            { lbl: 'under-invested', cls: 'zone-underinvest' };
+  }
+
+  function snapForYear(year) { return DATA.channels_by_year[String(year)]; }
+  let snap = snapForYear(2025);
+  const allChannels = Object.keys(snap).sort();
+  let paidChannels = allChannels.filter(c => snap[c].corrected_cac > 0);
+  let ratios = paidChannels.map(c => snap[c].corrected_ltv_cac);
+  let maxRatio = Math.max(5.5, Math.max(...ratios) * 1.15);
+  const annotations = {
+    destruction: { type: 'box', yMin: 0, yMax: 1, backgroundColor: 'rgba(220,38,38,0.10)', borderWidth: 0,
+                   label: { display: true, content: 'destruction', position: { x: 'end', y: 'center' }, color: '#dc2626', font: { size: 10, weight: 'bold' } } },
+    marginal:    { type: 'box', yMin: 1, yMax: 3, backgroundColor: 'rgba(234,179,8,0.12)', borderWidth: 0,
+                   label: { display: true, content: 'marginal', position: { x: 'end', y: 'center' }, color: '#b45309', font: { size: 10, weight: 'bold' } } },
+    healthy:     { type: 'box', yMin: 3, yMax: 5, backgroundColor: 'rgba(22,163,74,0.12)', borderWidth: 0,
+                   label: { display: true, content: 'healthy', position: { x: 'end', y: 'center' }, color: '#16a34a', font: { size: 10, weight: 'bold' } } },
+    under:       { type: 'box', yMin: 5, yMax: maxRatio, backgroundColor: 'rgba(30,58,138,0.10)', borderWidth: 0,
+                   label: { display: true, content: 'under-invested', position: { x: 'end', y: 'center' }, color: '#1e3a8a', font: { size: 10, weight: 'bold' } } }
+  };
+  function drawLtvChart(year) {
+    snap = snapForYear(year);
+    paidChannels = Object.keys(snap).sort().filter(c => snap[c].corrected_cac > 0);
+    ratios = paidChannels.map(c => snap[c].corrected_ltv_cac);
+    maxRatio = Math.max(5.5, Math.max(...ratios) * 1.15);
+    const annAdjusted = {
+      destruction: { type: 'box', yMin: 0, yMax: 1, backgroundColor: 'rgba(220,38,38,0.10)', borderWidth: 0,
+                     label: { display: true, content: 'destruction', position: { x: 'end', y: 'center' }, color: '#dc2626', font: { size: 10, weight: 'bold' } } },
+      marginal:    { type: 'box', yMin: 1, yMax: 3, backgroundColor: 'rgba(234,179,8,0.12)', borderWidth: 0,
+                     label: { display: true, content: 'marginal', position: { x: 'end', y: 'center' }, color: '#b45309', font: { size: 10, weight: 'bold' } } },
+      healthy:     { type: 'box', yMin: 3, yMax: 5, backgroundColor: 'rgba(22,163,74,0.12)', borderWidth: 0,
+                     label: { display: true, content: 'healthy', position: { x: 'end', y: 'center' }, color: '#16a34a', font: { size: 10, weight: 'bold' } } },
+      under:       { type: 'box', yMin: 5, yMax: maxRatio, backgroundColor: 'rgba(30,58,138,0.10)', borderWidth: 0,
+                     label: { display: true, content: 'under-invested', position: { x: 'end', y: 'center' }, color: '#1e3a8a', font: { size: 10, weight: 'bold' } } }
+    };
+    return new Chart(document.getElementById('d-ltv-channel'), {
+      type: 'bar',
+      data: { labels: paidChannels, datasets: [{
+        label: 'LTV : CAC, post-trap, discounted',
+        data: ratios,
+        backgroundColor: ratios.map(r => r < 1 ? '#dc2626' : r < 3 ? '#eab308' : r < 5 ? '#16a34a' : '#1e3a8a'),
+        borderWidth: 0
+      }]},
+      options: {
+        ...chartOpts('Channel LTV : CAC, post-trap + discounted (FY ' + year + ')', 'Channel', 'LTV : CAC ratio', false, annAdjusted),
+        scales: {
+          x: { title: { display: true, text: 'Channel', color: T.axisColor, font: { size: 11, weight: 'bold' } },
+               ticks: { color: T.axisColor }, grid: { display: false } },
+          y: { title: { display: true, text: 'LTV : CAC ratio', color: T.axisColor, font: { size: 11, weight: 'bold' } },
+               ticks: { color: T.axisColor }, grid: { color: T.gridColor, drawBorder: false },
+               beginAtZero: true, max: maxRatio }
+        }
+      }
+    });
+  }
+  activeCharts.push(drawLtvChart(2025));
+
+  function fillLtvTable(year) {
+    const s2 = snapForYear(year);
+    const tbody = document.getElementById('tbl-ltv');
+    tbody.innerHTML = '';
+    Object.keys(s2).sort().forEach(c => {
+      const i = s2[c];
+      const hasCac = i.corrected_cac > 0;
+      const z = zoneOf(hasCac ? i.corrected_ltv_cac : 0, hasCac);
+      tbody.innerHTML += '<tr><td>' + c + '</td>' +
+        '<td class="right">' + fmt.aed(i.mean_clv_disc) + '</td>' +
+        '<td class="right">' + (hasCac ? fmt.aed(i.corrected_cac) : 'owned (n/a)') + '</td>' +
+        '<td class="right">' + (hasCac ? fmt.ratio(i.corrected_ltv_cac) : 'n/a') + '</td>' +
+        '<td><span class="zone-pill ' + z.cls + '">' + z.lbl + '</span></td></tr>';
+    });
+  }
+  fillLtvTable(2025);
+
+  // Buying-tier LTV:CAC chart + table.  Uses brand-wide post-trap CAC as the
+  // denominator (a customer's tier becomes known only after acquisition, so
+  // the relevant CAC is the average paid acquisition cost).
+  const TIER_ORDER = ['Light', 'Medium', 'Heavy', 'Whale'];
+  const TIER_COLORS_LTV = { Light: '#cbd5e1', Medium: '#94a3b8', Heavy: '#475569', Whale: '#1e3a8a' };
+  function tierSnap(year) { return DATA.tier_by_year[String(year)] || {}; }
+  function drawLtvTierChart(year) {
+    const s = tierSnap(year);
+    const tiers = TIER_ORDER.filter(t => s[t]);
+    const ratios = tiers.map(t => s[t].ltv_cac_disc);
+    const maxR = Math.max(25, Math.max(...ratios) * 1.15);
+    const annT = {
+      destruction: { type: 'box', yMin: 0, yMax: 1, backgroundColor: 'rgba(220,38,38,0.10)', borderWidth: 0,
+                     label: { display: true, content: 'destruction', position: { x: 'end', y: 'center' }, color: '#dc2626', font: { size: 10, weight: 'bold' } } },
+      marginal:    { type: 'box', yMin: 1, yMax: 3, backgroundColor: 'rgba(234,179,8,0.12)', borderWidth: 0,
+                     label: { display: true, content: 'marginal', position: { x: 'end', y: 'center' }, color: '#b45309', font: { size: 10, weight: 'bold' } } },
+      healthy:     { type: 'box', yMin: 3, yMax: 5, backgroundColor: 'rgba(22,163,74,0.12)', borderWidth: 0,
+                     label: { display: true, content: 'healthy', position: { x: 'end', y: 'center' }, color: '#16a34a', font: { size: 10, weight: 'bold' } } },
+      under:       { type: 'box', yMin: 5, yMax: maxR, backgroundColor: 'rgba(30,58,138,0.10)', borderWidth: 0,
+                     label: { display: true, content: 'under-invested', position: { x: 'end', y: 'center' }, color: '#1e3a8a', font: { size: 10, weight: 'bold' } } }
+    };
+    return new Chart(document.getElementById('d-ltv-tier'), {
+      type: 'bar',
+      data: { labels: tiers, datasets: [{
+        label: 'LTV : CAC, by buying tier',
+        data: ratios,
+        backgroundColor: tiers.map(t => TIER_COLORS_LTV[t]),
+        borderWidth: 0
+      }]},
+      options: {
+        ...chartOpts('Buying-tier LTV : CAC, post-trap + discounted (FY ' + year + ')', 'Buying tier', 'LTV : CAC ratio', false, annT),
+        scales: {
+          x: { title: { display: true, text: 'Buying tier', color: T.axisColor, font: { size: 11, weight: 'bold' } },
+               ticks: { color: T.axisColor }, grid: { display: false } },
+          y: { title: { display: true, text: 'LTV : CAC ratio', color: T.axisColor, font: { size: 11, weight: 'bold' } },
+               ticks: { color: T.axisColor }, grid: { color: T.gridColor, drawBorder: false },
+               beginAtZero: true, max: maxR }
+        }
+      }
+    });
+  }
+  function fillLtvTierTable(year) {
+    const s = tierSnap(year);
+    const tbody = document.getElementById('tbl-ltv-tier');
+    tbody.innerHTML = '';
+    TIER_ORDER.forEach(t => {
+      const r = s[t];
+      if (!r) return;
+      const z = zoneOf(r.ltv_cac_disc, true);
+      tbody.innerHTML += '<tr><td>' + t + '</td>' +
+        '<td class="right">' + fmt.int(r.count) + '</td>' +
+        '<td class="right">' + fmt.aed(r.mean_clv_disc) + '</td>' +
+        '<td class="right">' + fmt.ratio(r.ltv_cac_disc) + '</td>' +
+        '<td><span class="zone-pill ' + z.cls + '">' + z.lbl + '</span></td></tr>';
+    });
+  }
+  activeCharts.push(drawLtvTierChart(2025));
+  fillLtvTierTable(2025);
+
+  // 5-year LTV:CAC trend per channel (computed from real customer-level data)
+  const CHAN_COLORS_LTV = { paid_meta: '#dc2626', paid_google: '#f59e0b', influencer: '#475569', email_crm: '#16a34a' };
+  const paidChannelsTrend = ['paid_meta','paid_google','influencer','email_crm'];
+  const ltvDatasets = paidChannelsTrend.map(ch => ({
+    label: ch,
+    data: DATA.years.map(y => {
+      const snap = DATA.channels_by_year[String(y)];
+      return snap && snap[ch] ? snap[ch].corrected_ltv_cac : 0;
+    }),
+    borderColor: CHAN_COLORS_LTV[ch],
+    backgroundColor: CHAN_COLORS_LTV[ch],
+    borderWidth: ch === 'paid_meta' ? 3 : 2,
+    tension: 0.2,
+    pointRadius: 4,
+    fill: false
+  }));
+  activeCharts.push(new Chart(document.getElementById('d-ltv-channel-trend'), {
+    type: 'line',
+    data: { labels: DATA.years, datasets: ltvDatasets },
+    options: chartOpts('LTV : CAC per channel over 5 years (post-trap, discounted)  ·  paid_meta into destruction', 'Fiscal year', 'LTV : CAC ratio')
+  }));
+  attachYearPills(year => {
+    activeCharts[0].destroy();
+    activeCharts[0] = drawLtvChart(year);
+    activeCharts[1].destroy();
+    activeCharts[1] = drawLtvTierChart(year);
+    fillLtvTable(year);
+    fillLtvTierTable(year);
+  });
+
+}
+
+function renderRevenue(title, narr, body) {
+  title.textContent = 'Revenue  ·  composition and history';
+  narr.innerHTML = '<strong>Total revenue ' + fmt.aed(H.total_revenue) + '.</strong>  ' +
+    'Top 5 percent of customers contribute ' + DATA.top5_share_of_rev.toFixed(0) + ' percent (up from 38 percent in 2021).';
+  body.innerHTML =
+    '<div class="chart-wrap"><canvas id="d-rev-trend"></canvas></div>' +
+    yearPillsHTML('2025') +
+    '<div class="chart-wrap"><canvas id="d-rev-channel"></canvas></div>';
+  activeCharts.push(new Chart(document.getElementById('d-rev-trend'), {
+    type: 'line',
+    data: { labels: YEARS, datasets: [{ label: 'Total revenue', data: DATA.yearly.map(y => y.total_revenue),
+            borderColor: T.primary, backgroundColor: 'rgba(30,58,138,0.12)', tension: 0.2, pointRadius: 5, fill: true }] },
+    options: chartOpts('Total revenue by year', 'Fiscal year', 'Revenue (AED)', false)
+  }));
+  function drawRevChannel(year) {
+    const snap = DATA.channels_by_year[String(year)];
+    const channels = Object.keys(snap).sort();
+    return new Chart(document.getElementById('d-rev-channel'), {
+      type: 'bar',
+      data: { labels: channels, datasets: [{ label: 'Revenue contribution',
+              data: channels.map(c => snap[c].mean_spend * snap[c].count),
+              backgroundColor: T.primarySoft, borderWidth: 0 }] },
+      options: chartOpts('Revenue by channel (FY ' + year + ')', 'Channel', 'Revenue (AED)', false)
+    });
+  }
+  activeCharts.push(drawRevChannel(2025));
+  attachYearPills(year => {
+    activeCharts[1].destroy();
+    activeCharts[1] = drawRevChannel(year);
+  });
+}
+
+function renderWhales(title, narr, body) {
+  title.textContent = 'Whale concentration  ·  the silent risk';
+  narr.innerHTML = '<strong>Top 5% of customers now generate over half of revenue.</strong>  ' +
+    'Whale NPS collapsed from +30 to -93.  Concentration is rising; satisfaction in that segment is falling.';
+  body.innerHTML =
+    '<div class="chart-wrap"><canvas id="d-top5"></canvas></div>' +
+    '<div class="chart-wrap"><canvas id="d-whale-nps"></canvas></div>';
+  activeCharts.push(new Chart(document.getElementById('d-top5'), {
+    type: 'line',
+    data: { labels: YEARS, datasets: [{ label: 'Top 5% revenue share', data: DATA.yearly.map(y => y.top5_share_pct),
+            borderColor: T.primary, backgroundColor: 'rgba(30,58,138,0.12)', tension: 0.2, pointRadius: 5, fill: true }] },
+    options: chartOpts('Top 5% share of revenue by year', 'Fiscal year', 'Share of revenue (%)', false)
+  }));
+  activeCharts.push(new Chart(document.getElementById('d-whale-nps'), {
+    type: 'line',
+    data: { labels: YEARS, datasets: [{ label: 'Whale NPS', data: DATA.tier_nps.Whale,
+            borderColor: '#dc2626', backgroundColor: 'rgba(220,38,38,0.12)', tension: 0.2, pointRadius: 5, fill: true }] },
+    options: chartOpts('Whale NPS by year  ·  the central concern', 'Fiscal year', 'Whale NPS', false)
+  }));
+}
+</script>
+</body>
+</html>
